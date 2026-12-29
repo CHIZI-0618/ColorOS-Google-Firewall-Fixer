@@ -1,16 +1,16 @@
 #!/system/bin/sh
 
-SCRIPT_DIR=${0%/*}
+SCRIPT_DIR="$(cd "$(dirname "$0")" 2> /dev/null && pwd)"
+[ -n "$SCRIPT_DIR" ] || SCRIPT_DIR="${0%/*}"
 
-. ${SCRIPT_DIR}/common.sh
+. "${SCRIPT_DIR}/common.sh"
 
-chains="fw_INPUT fw_OUTPUT fw_OUTPUT_oplus_dns zte_fw_gms"
+clean_all_chains "manual" "手动清理"
 
-echo "[$(date)] 开始手动清理 IPv4 和 IPv6 中的 REJECT 规则..." >> "$LOGFILE"
-
-for chain in $chains; do
-    remove_block_rules "filter" "$chain" "ipv4"
-    remove_block_rules "filter" "$chain" "ipv6"
-done
-
-echo "[$(date)] 手动清理完成" >> "$LOGFILE"
+# 若切网监听未运行且模块未禁用，顺手补拉一次
+if [ ! -f "${SCRIPT_DIR}/disable" ] && [ ! -f "${SCRIPT_DIR}/remove" ]; then
+    watcher_pid=$(cat "$WATCHER_PID_FILE" 2> /dev/null)
+    if [ -z "$watcher_pid" ] || ! kill -0 "$watcher_pid" 2> /dev/null; then
+        start_net_watcher
+    fi
+fi
