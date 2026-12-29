@@ -1,15 +1,13 @@
 #!/system/bin/sh
 
-until [ $(getprop sys.boot_completed) -eq 1 ]; do
+until [ "$(getprop sys.boot_completed)" = "1" ]; do
     sleep 2
 done
 
-# 不做检测函数，等待一分钟，等待系统完整加载默认 iptables 规则
-sleep 60
+SCRIPT_DIR="$(cd "$(dirname "$0")" 2> /dev/null && pwd)"
+[ -n "$SCRIPT_DIR" ] || SCRIPT_DIR="${0%/*}"
 
-SCRIPT_DIR=${0%/*}
-
-. ${SCRIPT_DIR}/common.sh
+. "${SCRIPT_DIR}/common.sh"
 
 if [ -f "$LOGFILE" ]; then
     cp -f "$LOGFILE" "$BAKLOG"
@@ -18,13 +16,15 @@ else
     echo "[$(date)] 日志开始记录" > "$LOGFILE"
 fi
 
-chains="fw_INPUT fw_OUTPUT fw_OUTPUT_oplus_dns zte_fw_gms"
+# 启动切网事件监听，网络切换导致系统重新下发拦截规则时自动清理
+start_net_watcher
 
-echo "[$(date)] 开始清理 IPv4 和 IPv6 中的 REJECT 规则..." >> "$LOGFILE"
+# 开机后分阶段补查，兼顾早/晚加载规则的机型（15s / 60s / 120s）
+sleep 15
+clean_all_chains "boot" "开机首次清理"
 
-for chain in $chains; do
-    remove_block_rules "filter" "$chain" "ipv4"
-    remove_block_rules "filter" "$chain" "ipv6"
-done
+sleep 45
+clean_all_chains "auto" "开机60秒复查"
 
-echo "[$(date)] 清理完成" >> "$LOGFILE"
+sleep 60
+clean_all_chains "auto" "开机120秒复查"
